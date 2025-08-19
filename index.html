@@ -1,0 +1,968 @@
+<!doctype html>
+<!--
+  README SINGKAT (di bagian atas file)
+  File: vivo-store-singlefile.html
+  Deskripsi: Single-file website penjualan handphone (mobile-first). Semua CSS & JS sudah digabung.
+  Cara pakai:
+    1. Simpan file ini (mis: vivo-store-singlefile.html).
+    2. Buka di browser (Android recommended) / Acode.
+    3. Klik "Lihat Produk" atau gunakan search/filter.
+    4. Tambah produk ke keranjang, checkout -> order disimpan di localStorage.
+  Cara ganti data produk:
+    - Cari `const PRODUCTS = [...]` di bawah <script> dan edit/ tambah objek produk.
+  Cara ganti logo/warna:
+    - Edit variabel CSS custom properties di bagian :root (warna utama ada --accent).
+  Catatan admin:
+    - Admin demo: tekan tombol "Admin" di footer, masukkan password "admin123".
+    - Admin hanya client-side: menambah produk hanya tersimpan di localStorage / session.
+  Acceptance tests (cek 5 langkah):
+    1. Buka file di Android: layout rapi mobile-first.
+    2. Cari produk: hasil berubah saat mengetik.
+    3. Tambah 2 produk ke keranjang -> badge berubah -> reload -> keranjang tetap.
+    4. Checkout -> invoice muncul (format INV-YYYYMMDD-XXXX) -> tersimpan di localStorage orders.
+    5. Buka product detail modal -> semua data muncul.
+-->
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="description" content="Toko handphone profesional — demo single-file. Cari, filter, tambah ke keranjang, checkout (localStorage)." />
+  <title>Vivo Store - Demo Singlefile</title>
+
+  <!-- Google Font (optional) -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root{
+      --bg:#f7f8fb;
+      --card:#ffffff;
+      --muted:#6b7280;
+      --accent:#0077c8; /* change to theme color */
+      --accent-2:#00a4d6;
+      --success:#16a34a;
+      --danger:#e11d48;
+      --radius:12px;
+      --shadow: 0 6px 18px rgba(20,20,40,0.06);
+      --max-width:1100px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:Inter,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;
+      background:linear-gradient(180deg, var(--bg), #eef2f7);
+      color:#111827;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+      padding-bottom:80px;
+    }
+
+    /* Container */
+    .wrap{max-width:var(--max-width);margin:14px auto;padding:12px;}
+
+    /* Header */
+    header.site-header{
+      display:flex;align-items:center;justify-content:space-between;
+      gap:12px;padding:10px 6px;background:transparent;
+    }
+    .brand{display:flex;align-items:center;gap:10px}
+    .brand svg{width:42px;height:42px;border-radius:10px;padding:6px;background:linear-gradient(135deg,var(--accent),var(--accent-2));box-shadow:var(--shadow);color:white}
+    .brand h1{font-size:18px;margin:0}
+    .top-actions{display:flex;gap:8px;align-items:center}
+    .icon-btn{background:var(--card);border:none;padding:8px;border-radius:10px;box-shadow:var(--shadow);cursor:pointer}
+    .cart-badge{position:relative}
+    .cart-badge .badge{position:absolute;right:-6px;top:-6px;background:var(--danger);color:white;border-radius:999px;padding:2px 6px;font-size:12px}
+
+    /* Hero */
+    .hero{background:linear-gradient(180deg, rgba(255,255,255,0.6), rgba(255,255,255,0.9));padding:14px;border-radius:14px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;box-shadow:var(--shadow)}
+    .hero .tag{font-size:13px;color:var(--muted)}
+    .hero h2{margin:0;font-size:20px}
+    .hero p{margin:0;color:var(--muted)}
+    .hero .cta{margin-top:6px;padding:10px 14px;border-radius:10px;background:var(--accent);color:white;border:none;cursor:pointer;box-shadow:0 8px 24px rgba(0,119,200,0.18)}
+
+    /* Search & filters */
+    .controls{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+    .search{flex:1;display:flex;gap:8px}
+    .search input{flex:1;padding:10px;border-radius:12px;border:1px solid #e6e9ef;background:transparent}
+    .select, .btn{padding:10px;border-radius:12px;border:1px solid #e6e9ef;background:var(--card);min-width:120px}
+    .small{font-size:13px;padding:8px 10px}
+
+    /* Product grid */
+    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}
+    @media(min-width:720px){.grid{grid-template-columns:repeat(3,1fr)}}
+    @media(min-width:980px){.grid{grid-template-columns:repeat(4,1fr)}}
+    .card{background:var(--card);padding:10px;border-radius:12px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px}
+    .card img{width:100%;height:160px;object-fit:cover;border-radius:8px;background:#f2f4f7}
+    .card h3{margin:0;font-size:15px}
+    .meta{font-size:13px;color:var(--muted)}
+    .price{font-weight:700;font-size:16px}
+    .price .old{font-weight:400;font-size:13px;color:var(--muted);text-decoration:line-through;margin-left:6px}
+    .card .actions{display:flex;gap:8px;margin-top:auto}
+    .btn-primary{flex:1;background:linear-gradient(90deg,var(--accent),var(--accent-2));color:white;border:none;padding:10px;border-radius:10px;cursor:pointer}
+    .btn-outline{flex:1;background:transparent;border:1px solid #d2d6dc;padding:8px;border-radius:10px;cursor:pointer}
+
+    /* Modals & offcanvas */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(10,12,16,0.45);display:none;align-items:center;justify-content:center;z-index:60}
+    .modal{background:var(--card);width:95%;max-width:760px;border-radius:14px;padding:14px;box-shadow:0 20px 50px rgba(10,12,16,0.3);max-height:92vh;overflow:auto}
+    .modal .close{float:right;border:none;background:transparent;font-size:20px;cursor:pointer}
+    .gallery{display:flex;gap:8px;align-items:center}
+    .gallery .thumbs{display:flex;gap:8px}
+    .thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;cursor:pointer;border:2px solid transparent}
+    .thumb.selected{border-color:var(--accent)}
+
+    /* Cart */
+    .offcanvas{position:fixed;right:12px;bottom:12px;background:var(--card);padding:12px;border-radius:12px;box-shadow:var(--shadow);width:320px;max-width:95%;z-index:70;display:none}
+    .cart-item{display:flex;gap:8px;align-items:center;padding:8px;border-bottom:1px dashed #eef2f7}
+    .qty{display:flex;gap:6px;align-items:center}
+
+    /* Footer */
+    footer{margin-top:18px;padding:12px 6px;color:var(--muted);display:flex;flex-direction:column;gap:10px;align-items:center}
+    .footer-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+
+    /* Tiny admin form */
+    .admin-panel{background:#fff8;backdrop-filter:blur(6px);padding:10px;border-radius:12px;box-shadow:var(--shadow)}
+    .note{font-size:13px;color:var(--muted)}
+
+    /* small helpers */
+    .badge-pill{background:#eef6ff;color:var(--accent);padding:6px 8px;border-radius:999px;font-size:12px}
+    .muted{color:var(--muted)}
+    .hidden{display:none}
+    .center{text-align:center}
+    a{color:var(--accent);text-decoration:none}
+    .sr-only{position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}
+  </style>
+</head>
+<body>
+  <div class="wrap" id="app">
+    <header class="site-header" aria-label="Header toko">
+      <div class="brand">
+        <!-- Inline SVG logo -->
+        <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+          <rect width="48" height="48" rx="10" fill="#fff" />
+          <g transform="translate(6,6)">
+            <rect width="36" height="36" rx="8" fill="none" stroke="#fff" stroke-opacity="0.05"></rect>
+            <circle cx="12" cy="12" r="9" fill="#fff" opacity="0.08"/>
+            <path d="M4 20 L20 4" stroke="#fff" stroke-width="2" stroke-linecap="round" />
+          </g>
+        </svg>
+        <div>
+          <h1>Vivo Store Demo</h1>
+          <div class="muted" style="font-size:12px">Handphone • Garansi • Tukar Tambah</div>
+        </div>
+      </div>
+      <div class="top-actions" role="toolbar" aria-label="Top actions">
+        <button class="icon-btn" id="btnSearchFocus" aria-label="Fokus pencarian">🔎</button>
+        <div class="cart-badge">
+          <button class="icon-btn" id="btnToggleCart" aria-haspopup="dialog" aria-controls="cartPanel" aria-expanded="false" aria-label="Buka keranjang">
+            🛒
+          </button>
+          <div class="badge" id="cartCount" style="display:none">0</div>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="hero-heading">
+        <div class="tag">Official Store - Demo</div>
+        <h2 id="hero-heading">Temukan handphone Vivo terbaik dengan harga transparan</h2>
+        <p>Garansi resmi • Tukar tambah mudah • Cicilan & promo tersedia (simulasi)</p>
+        <div style="display:flex;gap:8px;width:100%">
+          <button class="cta" id="btnViewProducts">Lihat Produk</button>
+          <div style="margin-left:auto" class="badge-pill">Gratis cek unit di showroom demo</div>
+        </div>
+
+        <div class="controls" style="width:100%">
+          <div class="search" role="search">
+            <input id="searchInput" type="search" placeholder="Cari produk, contoh: Vivo X30" aria-label="Cari produk">
+            <select id="seriesFilter" class="select small" aria-label="Filter series">
+              <option value="">Semua Series</option>
+            </select>
+            <select id="sortSelect" class="select small" aria-label="Urutkan">
+              <option value="popular">Terpopuler</option>
+              <option value="new">Terbaru</option>
+              <option value="price-asc">Harga: Rendah ke Tinggi</option>
+              <option value="price-desc">Harga: Tinggi ke Rendah</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <section id="productsSection" aria-live="polite" style="margin-top:12px">
+        <div class="grid" id="productsGrid" role="list"></div>
+      </section>
+    </main>
+
+    <!-- Product detail modal -->
+    <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true" aria-hidden="true">
+      <div class="modal" role="document" aria-labelledby="modalTitle">
+        <button class="close" id="modalClose" aria-label="Tutup">&times;</button>
+        <div style="display:flex;gap:12px;flex-direction:column">
+          <div class="gallery">
+            <div style="flex:1">
+              <img id="modalMainImage" src="" alt="" style="width:100%;height:280px;object-fit:cover;border-radius:10px">
+            </div>
+            <div style="width:220px">
+              <h3 id="modalTitle">Produk</h3>
+              <div id="modalPrice" class="price"></div>
+              <div id="modalSpecs" style="margin-top:8px"></div>
+              <div style="margin-top:8px">
+                <label for="colorSelect" class="muted">Warna</label>
+                <select id="colorSelect" class="select" aria-label="Pilih warna"></select>
+              </div>
+              <div style="margin-top:8px">
+                <label for="qtyInput" class="muted">Kuantitas</label>
+                <input id="qtyInput" type="number" value="1" min="1" style="width:100%;padding:8px;border-radius:8px;border:1px solid #e6e9ef">
+              </div>
+              <div style="display:flex;gap:8px;margin-top:10px">
+                <button id="addToCartBtn" class="btn-primary">Tambah ke Keranjang</button>
+                <button id="buyNowBtn" class="btn-outline">Beli Sekarang</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="thumbs" id="modalThumbs" style="display:flex;gap:8px"></div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- Off-canvas cart (simple) -->
+    <div class="offcanvas" id="cartPanel" role="dialog" aria-hidden="true" aria-labelledby="cartTitle">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3 id="cartTitle">Keranjang</h3>
+        <button id="closeCart" class="close" aria-label="Tutup keranjang">&times;</button>
+      </div>
+      <div id="cartItems" style="max-height:340px;overflow:auto;margin-top:8px"></div>
+      <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between">
+          <div class="muted">Subtotal</div>
+          <div id="cartSubtotal">Rp0</div>
+        </div>
+        <button id="btnCheckout" class="btn-primary">Checkout</button>
+        <button id="btnClearCart" class="btn-outline">Kosongkan Keranjang</button>
+      </div>
+    </div>
+
+    <!-- Checkout modal -->
+    <div class="modal-backdrop" id="checkoutBackdrop" role="dialog" aria-modal="true" aria-hidden="true">
+      <div class="modal" role="document" aria-labelledby="checkoutTitle">
+        <button class="close" id="checkoutClose" aria-label="Tutup">&times;</button>
+        <h3 id="checkoutTitle">Checkout - Isi Data Pemesanan</h3>
+        <form id="checkoutForm">
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <label>Nama lengkap <input name="name" required class="select" placeholder="Nama penerima"></label>
+            <label>No. HP <input name="phone" required class="select" placeholder="08xx..."></label>
+            <label>Alamat singkat <input name="address" required class="select" placeholder="Kota / Kecamatan / Jalan"></label>
+            <label>Metode Pembayaran
+              <select name="payment" class="select" required>
+                <option value="Dana">Dana - 0882-7133-1423</option>
+                <option value="Gopay">Gopay - 0882-7133-1423</option>
+                <option value="BRI">BRI - 0666 0105 2003 505</option>
+                <option value="COD">COD (Demo only)</option>
+              </select>
+            </label>
+            <div class="muted">Ringkasan: <span id="checkoutSummary"></span></div>
+            <div style="display:flex;gap:8px">
+              <button type="submit" class="btn-primary">Konfirmasi & Simpan Order</button>
+              <button type="button" id="btnCancelCheckout" class="btn-outline">Batal</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Admin quick UI (hidden by default) -->
+    <div id="adminModalBackdrop" class="modal-backdrop" aria-hidden="true">
+      <div class="modal" role="document" aria-labelledby="adminTitle">
+        <button class="close" id="adminClose">&times;</button>
+        <h3 id="adminTitle">Admin Quick UI (Demo)</h3>
+        <div class="note">Password demo: <strong>admin123</strong></div>
+        <form id="adminLoginForm" style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+          <input id="adminPassword" placeholder="Masukkan password demo" class="select" />
+          <div style="display:flex;gap:8px">
+            <button type="button" id="adminLoginBtn" class="btn-primary">Login</button>
+            <button type="button" id="adminCloseBtn" class="btn-outline">Tutup</button>
+          </div>
+        </form>
+
+        <div id="adminPanel" class="hidden" style="margin-top:12px">
+          <h4>Tambah Produk Baru</h4>
+          <form id="adminAddForm" style="display:flex;flex-direction:column;gap:6px">
+            <input name="name" placeholder="Nama produk" class="select" required />
+            <input name="series" placeholder="Series (contoh: X Series)" class="select" />
+            <input name="price" placeholder="Harga (angka)" class="select" required />
+            <input name="promoPrice" placeholder="Harga promo (kosongkan jika tidak)" class="select" />
+            <input name="image" placeholder="URL gambar (placeholder allowed)" class="select" />
+            <textarea name="specs" placeholder="Spec JSON (contoh: {\"Layar\":\"6.5\", \"Battery\":\"5000mAh\"})" class="select" style="height:80px"></textarea>
+            <input name="colors" placeholder="Warna (pisahkan koma)" class="select" />
+            <div style="display:flex;gap:8px">
+              <button class="btn-primary" type="submit">Tambah</button>
+              <button id="adminLogoutBtn" class="btn-outline" type="button">Logout</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <div class="footer-row">
+        <div>
+          <strong>Showroom (placeholder)</strong><br>
+          Perawang, Riau • Jam 09:00 - 18:00
+        </div>
+        <div>
+          <div class="muted">Customer Service</div>
+          <div>WhatsApp: 0882-7133-1423</div>
+        </div>
+        <div class="center">
+          <div class="muted">Metode Pembayaran</div>
+          <div>Dana / Gopay / BRI</div>
+        </div>
+      </div>
+      <div style="width:100%;display:flex;justify-content:space-between;align-items:center">
+        <div class="muted">© Vivo Store Demo 2025. All rights reserved.</div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="openAdminBtn" class="icon-btn" title="Admin demo">Admin</button>
+          <button id="scrollTopBtn" class="icon-btn" title="Back to top">⬆️</button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    /******************************************
+     * DATA: PRODUCTS SAMPLE
+     * Edit here to change / add products.
+     ******************************************/
+    const PRODUCTS_KEY = 'vivo_demo_products_v1';
+    const CART_KEY = 'vivo_demo_cart_v1';
+    const ORDERS_KEY = 'vivo_demo_orders_v1';
+
+    const DEFAULT_PRODUCTS = [
+      {
+        id: 'vivo-x30-pro',
+        name: 'Vivo X30 Pro',
+        series: 'X Series',
+        price: 7999000,
+        promoPrice: 6999000,
+        images: [
+          'https://via.placeholder.com/720x720?text=Vivo+X30+Pro+1',
+          'https://via.placeholder.com/720x720?text=Vivo+X30+Pro+2'
+        ],
+        specs: {Layar: '6.7" AMOLED', Chipset: 'Snapdragon 8 Gen', RAM: '8GB', ROM: '256GB', Kamera: '108MP+13MP', Battery: '5000mAh'},
+        colors:['Aurora','Midnight Black'],
+        stock: 12,
+        popular: 95,
+        createdAt: '2025-06-01'
+      },
+      {
+        id: 'vivo-y55',
+        name: 'Vivo Y55',
+        series: 'Y Series',
+        price: 2499000,
+        promoPrice: null,
+        images: ['https://via.placeholder.com/720x720?text=Vivo+Y55'],
+        specs: {Layar: '6.5" IPS', Chipset: 'Helio G85', RAM: '4GB', ROM: '64GB', Kamera:'50MP', Battery:'5000mAh'},
+        colors:['Ocean Blue','Starlight'],
+        stock: 20,
+        popular: 80,
+        createdAt: '2025-04-12'
+      },
+      {
+        id: 'vivo-v27',
+        name: 'Vivo V27',
+        series: 'V Series',
+        price: 3999000,
+        promoPrice: 3599000,
+        images: ['https://via.placeholder.com/720x720?text=Vivo+V27'],
+        specs: {Layar: '6.6" AMOLED', Chipset: 'Dimensity 1200', RAM:'6GB', ROM:'128GB', Kamera:'64MP', Battery:'4600mAh'},
+        colors:['Sunset Gold','Pearl White'],
+        stock: 15,
+        popular: 85,
+        createdAt: '2025-05-10'
+      },
+      {
+        id: 'vivo-x20-lite',
+        name: 'Vivo X20 Lite',
+        series: 'X Series',
+        price: 2999000,
+        promoPrice: null,
+        images: ['https://via.placeholder.com/720x720?text=Vivo+X20+Lite'],
+        specs: {Layar: '6.4" OLED', Chipset: 'Snapdragon 6xx', RAM:'6GB', ROM:'128GB', Kamera:'48MP', Battery:'4200mAh'},
+        colors:['Graphite'],
+        stock: 8,
+        popular: 60,
+        createdAt: '2025-03-18'
+      },
+      {
+        id: 'vivo-y33t',
+        name: 'Vivo Y33t',
+        series: 'Y Series',
+        price: 2199000,
+        promoPrice: 1999000,
+        images: ['https://via.placeholder.com/720x720?text=Vivo+Y33t'],
+        specs: {Layar: '6.5" IPS', Chipset: 'Helio G80', RAM:'4GB', ROM:'64GB', Kamera:'50MP', Battery:'5000mAh'},
+        colors:['Mystic Blue'],
+        stock: 30,
+        popular: 70,
+        createdAt: '2025-02-05'
+      },
+      {
+        id: 'vivo-v30-pro',
+        name: 'Vivo V30 Pro',
+        series: 'V Series',
+        price: 6499000,
+        promoPrice: 5999000,
+        images: ['https://via.placeholder.com/720x720?text=Vivo+V30+Pro'],
+        specs: {Layar: '6.78" AMOLED', Chipset: 'Snapdragon 8+', RAM:'12GB', ROM:'256GB', Kamera:'50MP+50MP', Battery:'4800mAh'},
+        colors:['Crystal Black','Iridescent'],
+        stock: 6,
+        popular: 92,
+        createdAt: '2025-07-15'
+      },
+      {
+        id: 'vivo-y20-plus',
+        name: 'Vivo Y20 Plus',
+        series: 'Y Series',
+        price: 1799000,
+        promoPrice: null,
+        images: ['https://via.placeholder.com/720x720?text=Vivo+Y20+Plus'],
+        specs: {Layar:'6.51" LCD', Chipset:'Helio P35', RAM:'3GB', ROM:'64GB', Kamera:'13MP', Battery:'5000mAh'},
+        colors:['Matte Blue'],
+        stock: 40,
+        popular: 50,
+        createdAt: '2024-12-01'
+      },
+      {
+        id: 'vivo-s1-pro',
+        name: 'Vivo S1 Pro',
+        series: 'S Series',
+        price: 3299000,
+        promoPrice: 2999000,
+        images: ['https://via.placeholder.com/720x720?text=Vivo+S1+Pro'],
+        specs: {Layar:'6.53"',Chipset:'Snapdragon 7xx',RAM:'8GB',ROM:'128GB',Kamera:'48MP',Battery:'4500mAh'},
+        colors:['Aurora Green'],
+        stock: 10,
+        popular: 78,
+        createdAt: '2025-01-20'
+      },
+      {
+        id: 'vivo-x40-neo',
+        name: 'Vivo X40 Neo',
+        series: 'X Series',
+        price: 8999000,
+        promoPrice: null,
+        images: ['https://via.placeholder.com/720x720?text=Vivo+X40+Neo'],
+        specs: {Layar:'6.8" LTPO',Chipset:'Snapdragon 8 Gen+',RAM:'12GB',ROM:'512GB',Kamera:'108MP',Battery:'5200mAh'},
+        colors:['Nebula Black'],
+        stock: 3,
+        popular: 98,
+        createdAt: '2025-07-20'
+      },
+      {
+        id: 'vivo-y17-lite',
+        name: 'Vivo Y17 Lite',
+        series: 'Y Series',
+        price: 1499000,
+        promoPrice: null,
+        images: ['https://via.placeholder.com/720x720?text=Vivo+Y17+Lite'],
+        specs: {Layar:'6.3"',Chipset:'Entry',RAM:'2GB',ROM:'32GB',Kamera:'8MP',Battery:'4000mAh'},
+        colors:['Candy Pink'],
+        stock: 55,
+        popular: 35,
+        createdAt: '2024-10-11'
+      },
+      {
+        id: 'vivo-prolite',
+        name: 'Vivo ProLite',
+        series: 'Pro Series',
+        price: 10499000,
+        promoPrice: 9999000,
+        images: ['https://via.placeholder.com/720x720?text=Vivo+ProLite'],
+        specs: {Layar:'6.9" OLED',Chipset:'Snapdragon 8 Gen 2',RAM:'16GB',ROM:'1TB',Kamera:'200MP',Battery:'6000mAh'},
+        colors:['Titanium'],
+        stock:2,
+        popular: 99,
+        createdAt: '2025-07-28'
+      }
+    ];
+
+    // Load products from localStorage or default
+    function loadProducts(){
+      try{
+        const raw = localStorage.getItem(PRODUCTS_KEY);
+        if(raw){ return JSON.parse(raw); }
+      }catch(e){ console.warn('Invalid product data in localStorage, using defaults.'); }
+      localStorage.setItem(PRODUCTS_KEY, JSON.stringify(DEFAULT_PRODUCTS));
+      return DEFAULT_PRODUCTS.slice();
+    }
+    let PRODUCTS = loadProducts();
+
+    /******************************************
+     * UTILITIES
+     ******************************************/
+    const money = v => {
+      if(typeof v !== 'number') v = Number(v)||0;
+      return 'Rp' + v.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    };
+    const byId = id => document.getElementById(id);
+
+    function saveProducts(){
+      localStorage.setItem(PRODUCTS_KEY, JSON.stringify(PRODUCTS));
+    }
+
+    /******************************************
+     * CART handling (localStorage)
+     ******************************************/
+    function loadCart(){
+      try{
+        return JSON.parse(localStorage.getItem(CART_KEY)) || {};
+      }catch(e){ return {}; }
+    }
+    function saveCart(cart){
+      localStorage.setItem(CART_KEY, JSON.stringify(cart));
+      renderCartCount();
+    }
+    function clearCart(){
+      localStorage.removeItem(CART_KEY);
+      renderCart();
+      renderCartCount();
+    }
+
+    function cartAdd(productId, qty=1, color=null){
+      const cart = loadCart();
+      const key = productId + (color ? '::' + color : '');
+      cart[key] = cart[key] || {productId, qty:0, color};
+      cart[key].qty += Number(qty);
+      saveCart(cart);
+    }
+
+    function cartRemove(key){
+      const cart = loadCart();
+      delete cart[key];
+      saveCart(cart);
+    }
+
+    function cartSetQty(key, qty){
+      const cart = loadCart();
+      if(cart[key]){ cart[key].qty = Number(qty); if(cart[key].qty<=0) delete cart[key]; saveCart(cart); }
+    }
+
+    function cartItemsArray(){
+      const cart = loadCart();
+      return Object.keys(cart).map(k => ({key:k, ...cart[k], product: PRODUCTS.find(p=>p.id===cart[k].productId)}));
+    }
+
+    function cartSubtotal(){
+      return cartItemsArray().reduce((s,it)=>{
+        if(!it.product) return s;
+        const unit = it.product.promoPrice || it.product.price;
+        return s + unit * it.qty;
+      },0);
+    }
+
+    /******************************************
+     * RENDER PRODUCTS GRID
+     ******************************************/
+    const productsGrid = byId('productsGrid');
+    const seriesFilter = byId('seriesFilter');
+    const searchInput = byId('searchInput');
+    const sortSelect = byId('sortSelect');
+
+    function collectSeriesOptions(){
+      const set = new Set(PRODUCTS.map(p=>p.series || 'Other'));
+      const arr = Array.from(set).sort();
+      seriesFilter.innerHTML = '<option value="">Semua Series</option>' + arr.map(v=>`<option value="${v}">${v}</option>`).join('');
+    }
+
+    function renderProducts(list=PRODUCTS){
+      productsGrid.innerHTML = '';
+      if(!Array.isArray(list) || list.length===0){
+        productsGrid.innerHTML = '<div class="center muted" style="padding:20px">Produk tidak ditemukan.</div>';
+        return;
+      }
+      list.forEach(p=>{
+        const el = document.createElement('div');
+        el.className='card';
+        el.setAttribute('role','listitem');
+        el.innerHTML = `
+          <img src="${p.images?.[0]||'https://via.placeholder.com/720x720?text=No+Image'}" alt="${p.name}">
+          <div style="display:flex;justify-content:space-between;align-items:start;gap:8px">
+            <div style="flex:1">
+              <h3>${p.name}</h3>
+              <div class="meta">${p.series} • ${p.specs?.Chipset||''}</div>
+              <div style="margin-top:6px" class="price">${money(p.promoPrice || p.price)} ${p.promoPrice?'<span class="old">'+money(p.price)+'</span>':''}</div>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="btn-outline" data-action="detail" data-id="${p.id}" aria-label="Lihat detail ${p.name}">Detail</button>
+            <button class="btn-primary" data-action="add" data-id="${p.id}" aria-label="Tambah ${p.name} ke keranjang">Tambah</button>
+          </div>
+        `;
+        productsGrid.appendChild(el);
+      });
+    }
+
+    /******************************************
+     * SEARCH / FILTER / SORT
+     ******************************************/
+    function applyFilters(){
+      const q = searchInput.value.trim().toLowerCase();
+      const series = seriesFilter.value;
+      const sort = sortSelect.value;
+      let list = PRODUCTS.filter(p => {
+        if(series && p.series!==series) return false;
+        if(!q) return true;
+        return (p.name + ' ' + (p.series||'') + ' ' + JSON.stringify(p.specs || {})).toLowerCase().includes(q);
+      });
+
+      if(sort==='price-asc') list.sort((a,b)=> (a.promoPrice||a.price) - (b.promoPrice||b.price));
+      else if(sort==='price-desc') list.sort((a,b)=> (b.promoPrice||b.price) - (a.promoPrice||a.price));
+      else if(sort==='new') list.sort((a,b)=> new Date(b.createdAt) - new Date(a.createdAt));
+      else list.sort((a,b)=> (b.popular||0) - (a.popular||0));
+
+      renderProducts(list);
+    }
+
+    /******************************************
+     * EVENTS: product buttons
+     ******************************************/
+    document.addEventListener('click', function(e){
+      const target = e.target;
+      const act = target.dataset?.action;
+      if(act==='detail'){ openProductModal(target.dataset.id); }
+      if(act==='add'){ cartAdd(target.dataset.id,1); renderCart(); renderCartCount(); toast('Produk ditambahkan ke keranjang') }
+    });
+
+    /******************************************
+     * MODAL: Product detail
+     ******************************************/
+    const modalBackdrop = byId('modalBackdrop');
+    const modalClose = byId('modalClose');
+    const modalMainImage = byId('modalMainImage');
+    const modalThumbs = byId('modalThumbs');
+    const modalTitle = byId('modalTitle');
+    const modalPrice = byId('modalPrice');
+    const modalSpecs = byId('modalSpecs');
+    const colorSelect = byId('colorSelect');
+    const qtyInput = byId('qtyInput');
+    const addToCartBtn = byId('addToCartBtn');
+    const buyNowBtn = byId('buyNowBtn');
+
+    let currentModalProduct = null;
+
+    function openProductModal(productId){
+      const p = PRODUCTS.find(x=>x.id===productId);
+      if(!p) return;
+      currentModalProduct = p;
+      modalMainImage.src = p.images?.[0] || '';
+      modalMainImage.alt = p.name;
+      modalTitle.textContent = p.name;
+      modalPrice.innerHTML = money(p.promoPrice || p.price) + (p.promoPrice ? `<span class="old">${money(p.price)}</span>` : '');
+      modalSpecs.innerHTML = Object.entries(p.specs||{}).map(([k,v])=>`<div><strong>${k}:</strong> ${v}</div>`).join('');
+      // colors
+      colorSelect.innerHTML = (p.colors||[]).map(c=>`<option value="${c}">${c}</option>`).join('');
+      // thumbs
+      modalThumbs.innerHTML = '';
+      (p.images||[]).forEach((src, idx)=>{
+        const img = document.createElement('img');
+        img.src = src; img.alt = p.name + ' ' + (idx+1);
+        img.className = 'thumb' + (idx===0 ? ' selected' : '');
+        img.addEventListener('click', ()=> {
+          modalMainImage.src = src;
+          modalThumbs.querySelectorAll('.thumb').forEach(t=>t.classList.remove('selected'));
+          img.classList.add('selected');
+        });
+        modalThumbs.appendChild(img);
+      });
+
+      qtyInput.value = 1;
+      modalBackdrop.style.display = 'flex';
+      modalBackdrop.setAttribute('aria-hidden','false');
+      setTimeout(()=> modalBackdrop.querySelector('.modal').focus(), 120);
+    }
+
+    modalClose.addEventListener('click', ()=> closeModal());
+    function closeModal(){
+      modalBackdrop.style.display='none';
+      modalBackdrop.setAttribute('aria-hidden','true');
+      currentModalProduct = null;
+    }
+
+    addToCartBtn.addEventListener('click', ()=>{
+      if(!currentModalProduct) return;
+      const qty = Number(qtyInput.value)||1;
+      const color = colorSelect.value || null;
+      cartAdd(currentModalProduct.id, qty, color);
+      renderCartCount();
+      toast('Berhasil ditambahkan ke keranjang');
+      closeModal();
+    });
+
+    buyNowBtn.addEventListener('click', ()=>{
+      if(!currentModalProduct) return;
+      // add then open checkout
+      const qty = Number(qtyInput.value)||1;
+      const color = colorSelect.value || null;
+      cartAdd(currentModalProduct.id, qty, color);
+      renderCartCount();
+      closeModal();
+      openCheckout();
+    });
+
+    // close modals with ESC
+    document.addEventListener('keydown', function(e){
+      if(e.key==='Escape'){
+        closeModal();
+        closeCartPanel();
+        closeCheckout();
+        closeAdminModal();
+      }
+    });
+
+    /******************************************
+     * CART: render & panel
+     ******************************************/
+    const cartPanel = byId('cartPanel');
+    const cartItems = byId('cartItems');
+    const cartSubtotalEl = byId('cartSubtotal');
+    const cartCountEl = byId('cartCount');
+    const btnToggleCart = byId('btnToggleCart');
+    const btnViewProducts = byId('btnViewProducts');
+
+    function renderCart(){
+      const items = cartItemsArray();
+      if(items.length===0){
+        cartItems.innerHTML = '<div class="muted center" style="padding:12px">Keranjang kosong</div>';
+      } else {
+        cartItems.innerHTML = '';
+        items.forEach(it=>{
+          const el = document.createElement('div');
+          el.className='cart-item';
+          el.innerHTML = `
+            <img src="${it.product?.images?.[0]||'https://via.placeholder.com/80'}" alt="${it.product?.name}" style="width:64px;height:64px;object-fit:cover;border-radius:8px">
+            <div style="flex:1">
+              <div style="display:flex;justify-content:space-between;align-items:start">
+                <div>
+                  <div style="font-weight:600">${it.product?.name||'Unknown'}</div>
+                  <div class="muted" style="font-size:12px">${it.color||''}</div>
+                </div>
+                <div style="text-align:right">
+                  <div class="price">${money(it.product?.promoPrice || it.product?.price || 0)}</div>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+                <div class="qty">
+                  <button class="icon-btn small" data-qty-action="dec" data-key="${it.key}">-</button>
+                  <div style="padding:6px 8px;border-radius:8px;border:1px solid #eef2f7">${it.qty}</div>
+                  <button class="icon-btn small" data-qty-action="inc" data-key="${it.key}">+</button>
+                </div>
+                <button class="icon-btn" data-remove="${it.key}">Hapus</button>
+              </div>
+            </div>
+          `;
+          cartItems.appendChild(el);
+        });
+      }
+      cartSubtotalEl.textContent = money(cartSubtotal());
+    }
+
+    // cart controls
+    cartItems.addEventListener('click', function(e){
+      const dec = e.target.closest('[data-qty-action="dec"]');
+      const inc = e.target.closest('[data-qty-action="inc"]');
+      const rem = e.target.closest('[data-remove]');
+      if(dec){ const key = dec.dataset.key; const arr = loadCart()[key]; cartSetQty(key, (loadCart()[key]?.qty||1)-1); renderCart(); renderCartCount(); }
+      if(inc){ const key = inc.dataset.key; cartSetQty(key, (loadCart()[key]?.qty||0)+1); renderCart(); renderCartCount(); }
+      if(rem){ const key = rem.dataset.remove; if(confirm('Hapus item dari keranjang?')){ cartRemove(key); renderCart(); renderCartCount(); } }
+    });
+
+    btnToggleCart.addEventListener('click', ()=> {
+      const open = cartPanel.style.display === 'block';
+      if(open) closeCartPanel(); else openCartPanel();
+    });
+
+    function openCartPanel(){
+      cartPanel.style.display='block';
+      cartPanel.setAttribute('aria-hidden','false');
+      btnToggleCart.setAttribute('aria-expanded','true');
+      renderCart();
+    }
+    function closeCartPanel(){
+      cartPanel.style.display='none';
+      cartPanel.setAttribute('aria-hidden','true');
+      btnToggleCart.setAttribute('aria-expanded','false');
+    }
+    byId('closeCart').addEventListener('click', closeCartPanel);
+    byId('btnClearCart').addEventListener('click', ()=> { if(confirm('Kosongkan keranjang?')) clearCart(); });
+
+    function renderCartCount(){
+      const cnt = cartItemsArray().reduce((s,it)=>s+it.qty,0);
+      if(cnt>0){
+        cartCountEl.style.display='block';
+        cartCountEl.textContent = cnt;
+      } else {
+        cartCountEl.style.display='none';
+      }
+    }
+
+    /******************************************
+     * CHECKOUT: modal + save order
+     ******************************************/
+    const checkoutBackdrop = byId('checkoutBackdrop');
+    const checkoutForm = byId('checkoutForm');
+    const checkoutSummary = byId('checkoutSummary');
+    const btnCheckout = byId('btnCheckout');
+
+    btnCheckout.addEventListener('click', ()=> {
+      openCheckout();
+    });
+
+    function openCheckout(){
+      const items = cartItemsArray();
+      if(items.length===0){ alert('Keranjang kosong. Tambahkan produk terlebih dahulu.'); return; }
+      checkoutSummary.textContent = items.map(it=>`${it.product.name} x${it.qty}`).join(' • ');
+      checkoutBackdrop.style.display='flex';
+      checkoutBackdrop.setAttribute('aria-hidden','false');
+    }
+
+    function closeCheckout(){ checkoutBackdrop.style.display='none'; checkoutBackdrop.setAttribute('aria-hidden','true'); }
+
+    byId('checkoutClose').addEventListener('click', closeCheckout);
+    byId('btnCancelCheckout').addEventListener('click', closeCheckout);
+
+    checkoutForm.addEventListener('submit', function(e){
+      e.preventDefault();
+      // validate minimal
+      const formData = new FormData(checkoutForm);
+      const name = formData.get('name'), phone = formData.get('phone'), address = formData.get('address'), payment = formData.get('payment');
+      if(!name || !phone || !address){ alert('Lengkapi semua field.'); return; }
+      const items = cartItemsArray();
+      const subtotal = cartSubtotal();
+      const invoice = generateInvoice();
+      const order = { invoice, name, phone, address, payment, items, subtotal, createdAt: new Date().toISOString() };
+      const orders = JSON.parse(localStorage.getItem(ORDERS_KEY) || '[]');
+      orders.push(order);
+      localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
+      // clear cart
+      clearCart();
+      closeCheckout();
+      alert('Order tersimpan. Nomor invoice: ' + invoice);
+    });
+
+    function generateInvoice(){
+      const d = new Date();
+      const y = d.getFullYear().toString();
+      const mm = String(d.getMonth()+1).padStart(2,'0');
+      const dd = String(d.getDate()).padStart(2,'0');
+      const rand = Math.floor(Math.random()*9000)+1000;
+      return `INV-${y}${mm}${dd}-${rand}`;
+    }
+
+    /******************************************
+     * ADMIN quick UI (client-side demo)
+     ******************************************/
+    const adminBackdrop = byId('adminModalBackdrop');
+    const openAdminBtn = byId('openAdminBtn');
+    const adminLoginBtn = byId('adminLoginBtn');
+    const adminPassword = byId('adminPassword');
+    const adminPanelEl = byId('adminPanel');
+    const adminAddForm = document.getElementById('adminAddForm');
+    const adminClose = byId('adminClose');
+    const adminCloseBtn = byId('adminCloseBtn');
+    const adminLogoutBtn = byId('adminLogoutBtn');
+
+    openAdminBtn.addEventListener('click', ()=> { adminBackdrop.style.display='flex'; adminBackdrop.setAttribute('aria-hidden','false'); });
+    adminClose.addEventListener('click', closeAdminModal);
+    adminCloseBtn.addEventListener('click', closeAdminModal);
+
+    function closeAdminModal(){ adminBackdrop.style.display='none'; adminBackdrop.setAttribute('aria-hidden','true'); adminPanelEl.classList.add('hidden'); document.getElementById('adminPassword').value=''; }
+
+    adminLoginBtn.addEventListener('click', ()=>{
+      const val = adminPassword.value.trim();
+      if(val === 'admin123'){
+        adminPanelEl.classList.remove('hidden');
+        toast('Admin login berhasil (demo)');
+      } else {
+        alert('Password salah (demo).');
+      }
+    });
+
+    adminAddForm.addEventListener('submit', function(e){
+      e.preventDefault();
+      const fd = new FormData(adminAddForm);
+      const name = fd.get('name'), series = fd.get('series')||'Other', price = Number(fd.get('price')||0);
+      const promoPrice = fd.get('promoPrice') ? Number(fd.get('promoPrice')) : null;
+      const image = fd.get('image') || 'https://via.placeholder.com/720x720?text=New+Product';
+      let specs = {};
+      try{ specs = JSON.parse(fd.get('specs') || '{}'); }catch(err){ alert('Spec harus berupa JSON valid.'); return; }
+      const colors = (fd.get('colors')||'').split(',').map(s=>s.trim()).filter(Boolean);
+      const id = name.toLowerCase().replace(/\s+/g,'-') + '-' + Date.now().toString().slice(-4);
+      const newP = { id, name, series, price, promoPrice, images:[image], specs, colors, stock:10, popular:10, createdAt: new Date().toISOString() };
+      PRODUCTS.unshift(newP);
+      saveProducts();
+      collectSeriesOptions();
+      applyFilters();
+      adminAddForm.reset();
+      toast('Produk baru ditambahkan (demo)');
+    });
+
+    adminLogoutBtn.addEventListener('click', ()=> { adminPanelEl.classList.add('hidden'); adminPassword.value=''; toast('Logout admin'); });
+
+    /******************************************
+     * SMALL UI helpers: search focus, toast, scrolltop
+     ******************************************/
+    byId('btnViewProducts').addEventListener('click', ()=> { window.scrollTo({top:document.getElementById('productsSection').offsetTop - 60, behavior:'smooth'}); });
+    byId('btnSearchFocus').addEventListener('click', ()=> { searchInput.focus(); });
+    byId('scrollTopBtn').addEventListener('click', ()=> window.scrollTo({top:0,behavior:'smooth'}));
+
+    function toast(msg){
+      const t = document.createElement('div');
+      t.textContent = msg;
+      t.style.position='fixed'; t.style.left='50%'; t.style.transform='translateX(-50%)'; t.style.bottom='22px';
+      t.style.padding='10px 14px'; t.style.background='rgba(0,0,0,0.8)'; t.style.color='white'; t.style.borderRadius='10px'; t.style.zIndex='120';
+      document.body.appendChild(t);
+      setTimeout(()=> t.style.opacity = '0.85', 10);
+      setTimeout(()=> { t.style.transition='all 400ms'; t.style.opacity='0'; t.style.bottom='40px'; }, 2500);
+      setTimeout(()=> t.remove(), 3000);
+    }
+
+    /******************************************
+     * INIT: attach events + initial render
+     ******************************************/
+    searchInput.addEventListener('input', applyFilters);
+    seriesFilter.addEventListener('change', applyFilters);
+    sortSelect.addEventListener('change', applyFilters);
+
+    // cart and counts
+    renderCartCount();
+
+    // Clicking outside modal to close
+    document.querySelectorAll('.modal-backdrop').forEach(mb=>{
+      mb.addEventListener('click', function(e){
+        if(e.target === mb){ mb.style.display='none'; mb.setAttribute('aria-hidden','true'); }
+      });
+    });
+
+    // initial render
+    collectSeriesOptions();
+    applyFilters();
+
+    // load saved products (already handled), render again
+    window.addEventListener('storage', function(e){
+      if(e.key === PRODUCTS_KEY){ PRODUCTS = loadProducts(); collectSeriesOptions(); applyFilters(); }
+    });
+
+    // small accessibility: focus ring for buttons
+    document.addEventListener('keydown', function(e){
+      if(e.key==='Tab') document.body.classList.add('user-is-tabbing');
+    });
+
+    // renderCart on start
+    renderCart();
+
+  </script>
+</body>
+</html>
